@@ -1,0 +1,52 @@
+import { spawn } from 'node:child_process'; import fs from 'node:fs';
+const url=new URL('../'+(process.argv[3]||'vertica_sql_builder_26_3.html'),import.meta.url).href, out=process.argv[2]||'.';
+const ch=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=9397','--user-data-dir='+out+'/profile_tree','--no-first-run','--window-size=920,780','about:blank'],{stdio:'ignore'});
+process.on('exit',()=>ch.kill());const sleep=ms=>new Promise(r=>setTimeout(r,ms));let tab;
+for(let i=0;i<60&&!tab;i++){await sleep(250);try{tab=(await(await fetch('http://127.0.0.1:9397/json')).json()).find(t=>t.type==='page')}catch{}}
+const ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const wait={},errs=[];
+ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id)wait[d.id](d.result||d);else if(d.method==='Runtime.exceptionThrown')errs.push(d.params.exceptionDetails.exception?.description)};
+const cmd=(method,params={})=>new Promise(r=>{wait[++id]=r;ws.send(JSON.stringify({id,method,params}))});
+const ev=async e=>{const r=await cmd('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw new Error(e+' => '+r.exceptionDetails.exception.description);return r.result.value};
+const key=async(k,code=k)=>{const v={ArrowDown:40,ArrowUp:38,Enter:13,Escape:27,ArrowRight:39}[k];for(const type of['keyDown','keyUp'])await cmd('Input.dispatchKeyEvent',{type,key:k,code,windowsVirtualKeyCode:v})};
+const type=async t=>{await ev("q.focus();q.select()");await cmd('Input.insertText',{text:t})};
+const shot=async(n)=>{await sleep(80);const r=await cmd('Page.captureScreenshot',{format:'png'});fs.writeFileSync(out+'/'+n+'.png',Buffer.from(r.data,'base64'))};
+const size=(w,h)=>cmd('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+const dark=v=>ev("typeof setTheme==='function'&&setTheme('"+(v?'dark':'light')+"')");
+const ready=async()=>{for(let i=0;i<80;i++){await sleep(100);try{if(await ev("document.readyState==='complete'&&typeof go==='function'&&typeof INDEX==='object'"))break}catch{}}await sleep(150)};
+let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,x)};
+
+const click=s=>ev(`document.querySelector(${JSON.stringify(s)}).click()`),sql=()=>ev('sqlText()'),card=p=>click(`.card[data-p=${p}]`);
+await cmd('Runtime.enable');await cmd('Page.enable');await size(1200,860);await dark(false);await cmd('Page.navigate',{url});await ready();
+// Layout: the parts of the open statement are in the tree
+await cmd('Runtime.enable');await cmd('Page.enable');await size(1200,860);await cmd('Page.navigate',{url});await ready();await dark(true);
+const inside=`(a,b)=>{a=a.getBoundingClientRect();b=b.getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1&&a.bottom<=innerHeight+1}`;
+await click('.tree [data-go="SELECT"]');await sleep(100);
+ok('12 parts are in the tree under SELECT',await ev("document.querySelectorAll('#tree #opts .card').length===12&&$('#opts').previousElementSibling.dataset.go==='SELECT'"));
+ok('no buttons at the top',await ev("!document.querySelector('main .card')"));
+await shot('t_start');
+ok('header: Back is left of Forward, same line as the search',await ev("(()=>{const r=s=>$(s).getBoundingClientRect(),b=r('#back'),f=r('#fwd'),q=r('#q');return b.right<=f.left&&Math.abs(b.top-f.top)<2&&Math.abs(b.top-q.top)<2&&$('header').offsetHeight<95})()"),await ev("'header '+$('header').offsetHeight+' px, search '+$('#q').offsetWidth+' px'"));
+ok('removed texts are gone',await ev("!/Private demo|Ready: SELECT/.test(document.body.innerText)"));
+ok('DRAFT DEMO: bold, no frame',await ev("(()=>{const c=getComputedStyle($('.draft'));return +c.fontWeight===700&&c.borderTopWidth==='0px'})()"));
+ok('step 1 is on the line of the statement name, on the right',await ev("(()=>{const h=$('#pBuild h1').getBoundingClientRect(),p=$('#pBuild .step').getBoundingClientRect(),m=$('.panel').getBoundingClientRect();return p.top<h.bottom&&p.left>h.right&&Math.abs(p.right-m.right)<3})()"));
+ok('explanations are closed at the start',await ev("document.querySelectorAll('#opts .opt p').length===12&&![...document.querySelectorAll('#opts .opt p')].some(p=>p.getClientRects().length)"));
+await click('.card[data-p=group] + .why');ok('arrow opens the explanation, does not add the part',await ev("$('.card[data-p=group]').parentElement.querySelector('p').getClientRects().length===1&&!on('group')"));await shot('t_why');await card('limit');ok('it stays open when a part is added',await ev("$('.card[data-p=group]').parentElement.querySelector('p').getClientRects().length===1"));await click('.card[data-p=group] + .why');ok('arrow closes it',await ev("!$('.card[data-p=group]').parentElement.querySelector('p').getClientRects().length"));
+await click('.tree [data-go="SELECT"]');await sleep(80);ok('click SELECT again: Home, nothing chosen',await ev("now===''&&!$('#pHome').hidden&&!$('#opts')&&!tree.querySelector('[aria-current]')&&!!$('.tree [data-go=SELECT]').getClientRects().length"));await shot('t_home');
+await click('.tree [data-go="SELECT"]');await sleep(80);ok('click it once more: my SQL is back',(await sql()).includes('LIMIT 10'));
+await click('#home');await sleep(80);const at=await ev("(()=>{const r=$('.tree [data-go=SELECT]').getBoundingClientRect();return[r.x+20,r.y+10]})()");for(const n of[1,2])for(const type of['mousePressed','mouseReleased'])await cmd('Input.dispatchMouseEvent',{type,x:at[0],y:at[1],button:'left',clickCount:n});await sleep(80);ok('double click selects it',await ev("now")==='SELECT');
+await ev("go('CREATE TABLE')");await click('.tree [aria-current]');ok('again on CREATE TABLE: Home, its branch stays open',await ev("now===''&&[...tree.querySelectorAll('[data-go=\"CREATE TABLE\"]')].some(x=>x.getClientRects().length)"));await click('.tree [data-go="SELECT"]');await click('#reset');
+for(const p of await ev("Object.keys(PARTS)"))if(!(await ev(`on('${p}')`)))await card(p);await sleep(1300);
+for(const[w,h]of[[1200,860],[1440,900],[1920,970]]){await size(w,h);await ev("scrollTo(0,0);$('#sql').scrollTop=0");await sleep(120);
+  ok(`${w}x${h}: all 12 parts on, whole SQL visible`,await ev(`(()=>{const f=${inside};return [...document.querySelectorAll('#sql .ln')].every(l=>f(l,$('#sql')))&&$('#sql').scrollHeight<=$('#sql').clientHeight+1})()`),await ev("document.querySelectorAll('#sql .ln').length+' lines, free pixels: '+Math.round($('#sqlPane').getBoundingClientRect().bottom-($('#msg').offsetHeight?$('#msg'):$('#sql')).getBoundingClientRect().bottom)"));
+  ok(`${w}x${h}: all parts visible in the tree`,await ev(`(()=>{const f=${inside},a=$('aside');return [...document.querySelectorAll('#opts .card')].filter(c=>!f(c,a)).length})()`)===0);
+  ok(`${w}x${h}: the page does not scroll`,await ev("document.documentElement.scrollHeight<=innerHeight+1"),await ev("document.documentElement.scrollHeight-innerHeight"));await shot('t_all_'+w)}
+await size(1200,860);const long="customer_region IN ('East', 'West', 'South') AND customer_state NOT IN ('CA', 'NY', 'TX')\n AND annual_income BETWEEN 50000 AND 250000 AND customer_since >= '2020-01-01' AND customer_type = 'Company'";
+await ev("document.querySelector('[data-k=cond]').focus()");await cmd('Input.insertText',{text:long});await key('Enter');await sleep(100);
+ok('long condition: every word visible',await ev("(()=>{const x=document.querySelector('[data-k=cond]');return x.scrollHeight<=x.clientHeight+1&&x.scrollWidth<=x.clientWidth+1&&x.offsetHeight>40})()"));
+ok('pasted lines become one line',(await sql()).includes("'TX') AND annual_income"));await shot('t_long');
+await ev("setTheme('light')");await sleep(150);await shot('t_long_light');await click('#tabTips');await shot('t_tips_light');ok('tips use the height',await ev("$('#perf').clientHeight>450"),await ev("$('#perf').clientHeight"));await click('#tabSql');
+await ev("document.querySelector('#opts [data-p=where]').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))");ok('pointing at a part shows its line',await ev("document.querySelector('.ln.lit').dataset.l==='where'"));
+await card('where');ok('click again removes it, and AND / OR too',!/WHERE|AND annual/.test(await sql()));await click('#undo');ok('Undo',(await sql()).includes('WHERE'));
+await click('#menu');ok('menu closed: button brings the parts back',await ev("$('#parts').getClientRects().length>0"));await click('#parts');ok('parts are back',await ev("!document.body.classList.contains('nomenu')&&!$('#parts').getClientRects().length"));
+await ev("go('COPY')");await sleep(60);await shot('t_copy');ok('COPY has its 15 parts in the tree too',await ev("document.querySelectorAll('#tree #opts .card').length===15&&$('#opts').previousElementSibling.dataset.go==='COPY'"));await ev("go('SELECT')");ok('SELECT keeps its SQL',(await sql()).includes('BETWEEN 50000'));
+await click('#reset');await size(380,780);await cmd('Page.reload');await sleep(600);ok('phone: no sideways scroll',await ev('document.documentElement.scrollWidth-innerWidth')<=0);await shot('t_380');await click('#parts');await sleep(80);await shot('t_380_parts');
+ok('no script errors',!errs.length,errs.join());console.log(bad?bad+' FAILED':'ALL PASSED');ws.close();ch.kill();process.exit(bad?1:0);

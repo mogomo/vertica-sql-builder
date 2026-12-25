@@ -1,0 +1,61 @@
+import { spawn } from 'node:child_process'; import fs from 'node:fs';
+const url=new URL('../'+(process.argv[3]||'vertica_sql_builder_26_3.html'),import.meta.url).href, out=process.argv[2]||'.';
+const ch=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=9395','--user-data-dir='+out+'/profile_build','--no-first-run','--window-size=920,780','about:blank'],{stdio:'ignore'});
+process.on('exit',()=>ch.kill());const sleep=ms=>new Promise(r=>setTimeout(r,ms));let tab;
+for(let i=0;i<60&&!tab;i++){await sleep(250);try{tab=(await(await fetch('http://127.0.0.1:9395/json')).json()).find(t=>t.type==='page')}catch{}}
+const ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const wait={},errs=[];
+ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id)wait[d.id](d.result||d);else if(d.method==='Runtime.exceptionThrown')errs.push(d.params.exceptionDetails.exception?.description)};
+const cmd=(method,params={})=>new Promise(r=>{wait[++id]=r;ws.send(JSON.stringify({id,method,params}))});
+const ev=async e=>{const r=await cmd('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw new Error(e+' => '+r.exceptionDetails.exception.description);return r.result.value};
+const key=async(k,code=k)=>{const v={ArrowDown:40,ArrowUp:38,Enter:13,Escape:27,ArrowRight:39}[k];for(const type of['keyDown','keyUp'])await cmd('Input.dispatchKeyEvent',{type,key:k,code,windowsVirtualKeyCode:v})};
+const type=async t=>{await ev("q.focus();q.select()");await cmd('Input.insertText',{text:t})};
+const shot=async(n)=>{await sleep(80);const r=await cmd('Page.captureScreenshot',{format:'png'});fs.writeFileSync(out+'/'+n+'.png',Buffer.from(r.data,'base64'))};
+const size=(w,h)=>cmd('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+const dark=v=>ev("typeof setTheme==='function'&&setTheme('"+(v?'dark':'light')+"')");
+const ready=async()=>{for(let i=0;i<80;i++){await sleep(100);try{if(await ev("document.readyState==='complete'&&typeof go==='function'&&typeof INDEX==='object'"))break}catch{}}await sleep(150)};
+let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,x)};
+
+const click=s=>ev(`document.querySelector(${JSON.stringify(s)}).click()`),sql=()=>ev('sqlText()'),card=p=>click(`.card[data-p=${p}]`);
+await cmd('Runtime.enable');await cmd('Page.enable');await size(1200,860);await dark(false);await cmd('Page.navigate',{url});await ready();
+/* Every combination of parts, clicked in two different orders, must match this grammar. It is written from the syntax pages of the 26.3 documentation, not from the page. */
+const nm='[\\w.]+',lst='.+';
+const G={
+ 'COPY':`^COPY ${nm}( \\(${lst}\\))?\\nFROM (LOCAL )?'[^'\\n]+'( ON (ANY|EACH) NODE)?( (GZIP|BZIP|LZO|ZSTD))?(\\nPARQUET)?(\\nABORT ON ERROR)?(\\nDELIMITER (E?'[^'\\n]+'))?(\\nENCLOSED BY ('"'|''''))?(\\nNULL AS '[^'\\n]*')?(\\nREJECTED DATA AS TABLE ${nm})?(\\nREJECTMAX \\d+)?(\\nSKIP \\d+)?(\\nSTREAM NAME '[^'\\n]+')?(\\nTRAILING NULLCOLS)?(\\nNO COMMIT)?;$`,
+ 'CREATE TABLE':`^CREATE TABLE (IF NOT EXISTS )?${nm}(`
+  +` \\((\\n  \\w+ [A-Z]+(\\([\\d,]+\\))? (NOT )?NULL( ENCODING [A-Z_]+)?,?)+(\\n  CONSTRAINT \\w+ PRIMARY KEY \\(${lst}\\) (EN|DIS)ABLED,?)?(\\n  CONSTRAINT \\w+ FOREIGN KEY \\(${lst}\\) REFERENCES ${nm} \\(${lst}\\),?)?(\\n  CONSTRAINT \\w+ CHECK \\(${lst}\\) (EN|DIS)ABLED)?\\n\\)(\\nORDER BY [\\w, ]+)?(\\n(SEGMENTED BY HASH\\([\\w, ]+\\)|UNSEGMENTED) ALL NODES)?(\\nKSAFE \\d+)?(\\nPARTITION BY [^\\n]+(\\n  GROUP BY [^\\n]+)?)?(\\n(IN|EX)CLUDE SCHEMA PRIVILEGES)?(\\nDISK_QUOTA '\\d+[KMGT]')?`
+  +`|(\\n(IN|EX)CLUDE SCHEMA PRIVILEGES)?\\nAS SELECT [^\\n]+ FROM ${nm}(\\nORDER BY [\\w, ]+)?(\\n(SEGMENTED BY HASH\\([\\w, ]+\\)|UNSEGMENTED) ALL NODES)?(\\nDISK_QUOTA '\\d+[KMGT]')?`
+  +`|\\nLIKE ${nm} (IN|EX)CLUDING PROJECTIONS(\\n(IN|EX)CLUDE SCHEMA PRIVILEGES)?(\\nDISK_QUOTA '\\d+[KMGT]')?);$`,
+ 'CREATE PROJECTION':`^CREATE PROJECTION (IF NOT EXISTS )?${nm}(`
+  +`(\\n\\((\\n  \\w+ ENCODING [A-Z_]+,?)+\\n\\))?\\nAS SELECT [\\w, ]+\\nFROM ${nm}(\\nORDER BY [\\w, ]+)?(\\n(SEGMENTED BY HASH\\([\\w, ]+\\) ALL NODES(\\nKSAFE \\d+)?|UNSEGMENTED ALL NODES|KSAFE \\d+))?(\\nON PARTITION RANGE BETWEEN [^\\n]+ AND [^\\n]+)?`
+  +`|\\nAS SELECT (?<g>[\\w, ]+), (SUM|COUNT|MIN|MAX)\\(\\w+\\) AS \\w+\\nFROM ${nm}\\nGROUP BY \\k<g>(\\nKSAFE \\d+)?`
+  +`|\\nAS SELECT (?<p>\\w+), (?<o>\\w+), [\\w, ]+\\nFROM ${nm}\\nLIMIT \\d+ OVER \\(PARTITION BY \\k<p> ORDER BY \\k<o> (ASC|DESC)\\)(\\nKSAFE \\d+)?);(\\nSELECT REFRESH\\('${nm}'\\);)?$`};
+const NOT={'COPY':[/LOCAL [^]* NODE/,/LOCAL [^]*PARQUET/,/PARQUET[^]*(DELIMITER|ENCLOSED|NULL|SKIP)/,/(GZIP|BZIP|LZO|ZSTD)\nPARQUET/,/ABORT[^]*REJECT/],'CREATE TABLE':[/,\n\)/,/[^,(\n]\n  (?!GROUP)/],'CREATE PROJECTION':[/,\n\)/]};
+for(const page of Object.keys(G)){
+  await ev(`go(${JSON.stringify(page)})`);console.log('\n'+await sql()+'\n');
+  const r=await ev(`(()=>{const ids=Object.keys(PARTS),d=draw,keep=S,seen=new Set();draw=()=>{};for(const list of[ids,[...ids].reverse()])for(let m=0;m<1<<ids.length;m++){S=fresh();past=[];list.forEach((x,i)=>{if((m>>i&1)&&!on(x))toggle(x)});seen.add(sqlText())}draw=d;S=keep;past=[];d();return[ids.length,[...seen]]})()`);
+  const re=new RegExp(G[page]),wrong=r[1].filter(t=>!re.test(t)||NOT[page].some(n=>n.test(t))||/[‹›«»]|undefined/.test(t)||(t.match(/\(/g)||[]).length!==(t.match(/\)/g)||[]).length);
+  ok(page+': all combinations of '+r[0]+' parts follow the 26.3 syntax ('+r[1].length+' different statements)',!wrong.length,wrong.length+' wrong, first:\n'+(wrong[0]||''));
+  ok(page+': every part is used in some statement',await ev(`(()=>{const keep=S,d=draw;draw=()=>{};S=fresh();const base=sqlText(),bad=Object.keys(PARTS).filter(k=>{S=fresh();toggle(k);return sqlText()===base});S=keep;past=[];draw=d;d();return bad})()`).then(x=>!x.length));
+  ok(page+': every part has a tip',await ev("['',...Object.keys(PARTS)].every(k=>PERF[k])"));
+  ok(page+': every part is explained and has a label',await ev("Object.values(PARTS).every(p=>p.text)&&[...document.querySelectorAll('#sql [data-k]')].every(x=>x.title&&!x.title.startsWith('undefined')&&!x.title.startsWith('Choose one'))"));
+  await ev("Object.keys(PARTS).forEach(k=>!on(k)&&!Object.keys(PARTS).some(x=>on(x)&&clash(x,k))&&toggle(k))");console.log(await sql());await sleep(1200);
+  ok(page+': screen = copied SQL',await ev("[...document.querySelectorAll('.txt')].map(t=>[...t.childNodes].map(n=>n.value??n.textContent).join('')).join('\\n')===sqlText()"));
+  const n=page.toLowerCase().replace(/ /g,'_');for(const m of['dark','light']){await ev(`setTheme('${m}')`);await click('#tabSql');await shot('s_'+n+'_'+m);await click('#tabTips');await shot('s_'+n+'_'+m+'_tips')}
+  for(const m of['dark','light'])for(const tips of[false,true]){await ev(`setTheme('${m}');tab(${tips})`);await sleep(250);const c=await ev(`(()=>{const P=c=>(c.match(/[\\d.]+/g)||[]).map(Number),bad=new Set(),gray=x=>Math.max(...x.slice(0,3))-Math.min(...x.slice(0,3))<=5;for(const e of document.querySelectorAll('body *')){if(e.closest('#pic,script')||!e.getClientRects().length)continue;const c=getComputedStyle(e),t=P(c.color),b=P(c.backgroundColor);if(!gray(t)||('${m}'==='dark'?t[0]<150:t[0]>100))bad.add('text '+(e.id||e.className));if(b[3]!==0&&!gray(b))bad.add('fill '+(e.id||e.className));if(+c.fontWeight>=600&&!(e.closest('h1,h2,h3,.draft,.group,.card,.big button,.panel button')&&c.fontFamily.startsWith('Calibri')))bad.add('bold '+(e.id||e.className||e.tagName));if(c.fontFamily.startsWith(e.closest('#sql')&&!e.closest('#sql button')?'Calibri':'Consolas'))bad.add('font '+(e.id||e.className||e.tagName))}return[...bad]})()`);ok(page+': colour, bold and font rules, '+m+(tips?' tips':' sql'),!c.length,c.slice(0,6).join(' | '))}
+  for(const w of[1000,560,380]){await size(w,780);await sleep(60);ok(page+': fits width '+w,await ev('document.documentElement.scrollWidth-innerWidth')<=0)}await size(1200,860);await click('#tabSql');await click('#reset');
+}
+const set=async(k,t)=>{await ev(`document.querySelector('#sql [data-k=${k}]').focus()`);await cmd('Input.insertText',{text:t});await key('Enter')},msg=()=>ev("$('#msg').textContent");
+await ev("$('#menu').getAttribute('aria-expanded')==='false'&&$('#menu').click();go('CREATE TABLE')");await click('#reset');
+await click('#addCol');ok('add a column',(await sql()).includes('  column_6 VARCHAR(50) NULL\n)'));ok('cursor is in the new name',await ev("document.activeElement.dataset.k==='n6'"));await set('n6','comment_text');await set('t6','VARCHAR(200)');ok('name and type of the new column',(await sql()).includes('comment_text VARCHAR(200) NULL'));
+await click('[data-off="col:3"]');ok('remove a column',!(await sql()).includes('customer_key')&&(await sql()).includes('order_date DATE NOT NULL,\n  customer_state'));await click('#undo');ok('Undo brings it back',(await sql()).includes('customer_key'));
+await card('order');await card('part');await set('n2','day');ok('ORDER BY and PARTITION BY follow a new column name',(await sql()).includes('ORDER BY customer_state, day')&&(await sql()).includes('PARTITION BY day'));
+await set('t2','TIMESTAMP');ok('timestamp is partitioned by its date',(await sql()).includes('PARTITION BY day::DATE'));await click('[data-off="col:4"]');ok('message about a missing column',(await msg()).includes('customer_state')&&(await msg()).includes('not in your list'));await click('#undo');
+await set('n1','day');ok('message about a double name',(await msg()).includes('Two columns'));await click('#reset');await card('seg');await card('like');ok('LIKE removes SEGMENTED BY and says so',!(await sql()).includes('SEGMENTED')&&(await msg()).includes('cannot be combined'));await click('#undo');ok('Undo after a conflict',(await sql()).includes('SEGMENTED'));await click('#reset');
+for(let i=1;i<5;i++)await click('.pm[data-off^="col:"]');ok('the last column stays',await ev("document.querySelectorAll('.pm[data-off^=\"col:\"]').length===0&&S.cols.length===1"));await click('#reset');await set('n1','keep_me');
+await ev("go('COPY')");await click('#reset');await card('delim');ok('COPY file name follows the delimiter',(await sql()).includes("'/data/orders.csv'\nDELIMITER ','"));await card('null');await set('null',"it's");ok('quote in a text is doubled',(await sql()).includes("NULL AS 'it''s'"));await card('max');await set('max','5x0');ok('only digits in a number',(await sql()).includes('REJECTMAX 50'));
+await ev("go('CREATE TABLE')");ok('each statement keeps its own SQL',(await sql()).includes('keep_me'));await click('#undo');ok('and its own Undo',!(await sql()).includes('keep_me'));await ev("go('COPY')");ok('COPY is still there',(await sql()).includes('REJECTMAX 50'));
+await ev("go('CREATE PROJECTION')");await click('#reset');await card('order');await card('enc');ok('RLE example for the first sort column',(await sql()).includes('customer_state ENCODING RLE')&&(await sql()).includes('amount ENCODING AUTO\n)'));await set('cols','order_key, customer_state');ok('ENCODING list follows the columns',(await sql()).includes('(\n  order_key ENCODING AUTO,\n  customer_state ENCODING RLE\n)'));await set('cols','*');ok('ENCODING with * is explained',!(await sql()).includes('ENCODING')&&(await msg()).includes('Type the names'));await click('#reset');
+for(const[n,has]of[['COPY LOCAL','FROM LOCAL'],['CREATE PROJECTION (live aggregate)','GROUP BY order_date'],['CREATE PROJECTION (Top-K)','LIMIT 10 OVER'],['CREATE PROJECTION (standard)','CREATE PROJECTION']]){await ev(`go(${JSON.stringify(n)})`);ok('page '+n,(await sql()).includes(has)&&await ev("document.querySelector('main > section:not([hidden]) h1').textContent")===n)}
+await type('partition by');await key('Enter');await sleep(80);ok('search adds a part of CREATE TABLE',await ev('now')==='CREATE TABLE'&&(await sql()).includes('PARTITION BY'));
+await ev("go('COPY')");await click('#how');for(let i=0;i<7;i++)await click('#next');ok('tour works from another statement',await ev("$('#tour').hidden")&&await ev('now')==='SELECT');await ev("go('COPY')");ok('and COPY is not changed',(await sql()).includes('REJECTMAX 50'));
+ok('no script errors',!errs.length,errs.join());console.log(bad?bad+' FAILED':'ALL PASSED');ws.close();ch.kill();process.exit(bad?1:0);

@@ -9736,12 +9736,12 @@ function toggle(id) {
   if (one) drop(one.filter(on));
   if (on(id)) {
     const gone = drop([id]);
-    if (gone[1]) note = `${PARTS[gone[1]].word} needs ${PARTS[id].word}, so it was removed too.`;
+    if (gone[1]) note = `${PARTS[gone[1]].word} needs ${PARTS[id].word}, so ${PARTS[gone[1]].word} was removed too.`;
   } else {
-    const need = needs(id).some(on) ? '' : needs(id)[0]; if (need) { added.push(need); note = `${PARTS[id].word} needs ${PARTS[need].word}, so it was added too.`; }
+    const need = needs(id).some(on) ? '' : needs(id)[0]; if (need) { added.push(need); note = `${PARTS[id].word} needs ${PARTS[need].word}, so ${PARTS[need].word} was added too.`; }
     added.push(id);
     const bad = S.on.filter(x => added.some(a => clash(a, x)));
-    if (bad.length) { const gone = drop(bad); note = `${PARTS[id].word} cannot be combined with ${gone.map(x => PARTS[x].word).join(', ')}, so ${gone.length > 1 ? 'they were' : 'it was'} removed.`; }
+    if (bad.length) { const gone = drop(bad), names = gone.map(x => PARTS[x].word).join(', ').replace(/, ([^,]*)$/, ' and $1'); note = `${PARTS[id].word} cannot be combined with ${names}, so ${names} ${gone.length > 1 ? 'were' : 'was'} removed.`; }
     added.push(...(DEF.brings?.[id] || []).filter(x => !on(x))); S.on.push(...added);
     for (const g of DEF.one || []) if (g.filter(on).length > 1) { const keep = g.filter(on).pop(); drop(g.filter(x => on(x) && x !== keep)); note = `${PARTS[id].word} needs ${PARTS[keep].word}, so this was chosen.`; }
   }

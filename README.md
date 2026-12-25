@@ -21,7 +21,7 @@ Author: **Moshe Goldberg** · License: [MIT](LICENSE) · Article: [BLOG.md](BLOG
 4. [Start](#start)
 5. [How it works](#how-it-works)
 6. [Notes and limits](#notes-and-limits)
-7. [Author, license, disclaimer](#author)
+7. [License and disclaimer](#license)
 
 ---
 
@@ -102,10 +102,6 @@ its block.
 - The page was tested in Google Chrome on a Mac. It was not tested in Safari or on Windows.
 - The SQL is shown in Consolas and the rest in Calibri. If a font is not installed, the browser uses a similar one.
 
-## Author
-
-**Moshe Goldberg.** Questions and suggestions are welcome as GitHub issues.
-
 ## License
 
 [MIT](LICENSE): free to use, copy, modify and distribute, with the copyright notice; no warranty.
@@ -113,7 +109,7 @@ its block.
 ## Disclaimer
 
 **A personal demonstration.** This is a personal demonstration by the author. It is not part of Rocket Software's Vertica
-offering, and it is not endorsed, certified or supported by Rocket Software or by any other company.
+offering, and it is not supported by Rocket Software or by any other company.
 
 **Provided as is.** The page, the SQL it creates, the documents and the pictures in this repository are provided "as is",
 without warranty of any kind, express or implied. The author accepts no responsibility or liability for any damage, data loss,

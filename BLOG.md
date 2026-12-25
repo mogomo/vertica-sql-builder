@@ -47,7 +47,7 @@ wanted to do.
 
 ## What if the pieces were already on the table?
 
-This is what the SQL Builder does. It works the way we do:
+This is what the SQL Builder does. It is inspired by the way we learn:
 
 | In our head | In the SQL Builder |
 |---|---|
@@ -99,5 +99,5 @@ as building. [Recognition and recall](https://www.nngroup.com/articles/recogniti
 why it is easier to recognize than to remember.*
 
 *This is a personal demonstration, provided "as is", without warranty of any kind; the author accepts no responsibility for
-its use. It is not part of Rocket Software's Vertica offering and is not endorsed by Rocket Software. All product and company
+its use. It is not part of Rocket Software's Vertica offering and is not supported by Rocket Software. All product and company
 names and trademarks belong to their respective owners and are mentioned for reference only.*

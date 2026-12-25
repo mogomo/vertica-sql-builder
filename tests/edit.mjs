@@ -22,8 +22,8 @@ await card('having');ok('HAVING brings GROUP BY',(await sql()).includes('GROUP B
 await card('group');ok('removing GROUP BY removes HAVING',!(await sql()).includes('HAVING'));
 await click('#undo');ok('Undo',(await sql()).includes('HAVING'));await click('#reset');
 for(const p of['where','join','order','limit'])await card(p);await sleep(1300);await shot('b_some');
-await ev("document.querySelector('[data-k=cond]').focus()");await cmd('Input.insertText',{text:"name = 'x'"});await key('Enter');ok('typing changes SQL',(await sql()).includes("WHERE name = 'x'\n"));
+await ev("document.querySelector('[data-k=wc1]').focus()");await cmd('Input.insertText',{text:"name"});await key('Enter');console.log(await sql());ok('typing changes SQL',(await sql()).includes("WHERE name = 'value 1'\n"));
 await click('#undo');ok('Undo typing',(await sql()).includes("customer_region = 'East'"));
 await ev("document.querySelector('[data-k=table]').focus()");await cmd('Input.insertText',{text:'sales.clients'});await key('Enter');ok('join follows the table name',(await sql()).includes('FROM sales.clients')&&(await sql()).includes('ON clients.customer_key'));
-await ev("(()=>{const x=document.querySelector('[data-k=dir]');x.focus();x.value='DESC';for(const t of['input','change'])x.dispatchEvent(new Event(t,{bubbles:true}))})()");ok('list',(await sql()).includes('ORDER BY customer_state DESC'));
+await ev("(()=>{const x=document.querySelector('[data-k=od1]');x.focus();x.value='DESC';for(const t of['input','change'])x.dispatchEvent(new Event(t,{bubbles:true}))})()");ok('list',(await sql()).includes('ORDER BY customer_state DESC'));
 ok('no script errors',!errs.length,errs.join());console.log(bad?bad+' FAILED':'ALL PASSED');ws.close();ch.kill();process.exit(bad?1:0);

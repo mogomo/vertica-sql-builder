@@ -43,6 +43,9 @@ The full story is in [BLOG.md](BLOG.md).
   system tables for stored procedures, projections, Database Designer, resource pools, and users and roles.
 - **Click to build.** Click a part to add it, and click again to remove it. If two parts cannot be used
   together, the page removes one and tells you why.
+- **Add one more with +.** A small + on a frame adds one more column, table, condition, row or privilege. The small − removes it.
+- **A SELECT inside a statement.** Put a `SELECT` after `FROM`, `JOIN`, `IN` or `EXISTS`, or inside `CREATE VIEW`, `INSERT`,
+  `EXPORT` and others. Click a `SELECT`, and the menu shows its parts.
 - **Short explanations.** Each part has one, in simple English. They are closed until you open them.
 - **Performance tips.** Many statements have tips for the parts you chose. Some tips open one of 13 pictures, for example
   "Few or many different values".
@@ -61,7 +64,7 @@ The full story is in [BLOG.md](BLOG.md).
 
 1. Download this repository and open `vertica_sql_builder_26_3.html` in a browser. There is nothing to install.
 2. Choose a statement in the menu, or type a part of its name at the top. **Show me how** gives a short tour.
-3. Click the parts you want, and type over the names in the boxes.
+3. Click the parts you want, press the small + where you need more, and type over the names in the boxes.
 4. Click **Copy SQL**, and paste the SQL into your SQL tool.
 
 The page works without internet, and it does not connect to a database.
@@ -84,8 +87,12 @@ its block.
 - The page is for **Vertica 26.3** only.
 - It does not check your table and column names, and it does not run the SQL.
 - The names in the examples (`my_orders`, `jane`, `report_pool`) are not real. Use your own.
-- About 1,500 generated examples ran on a Vertica 26.3 test cluster. Some of them could not run there, for example because
-  they need a second database.
+- About 13,000 generated examples ran on a Vertica 26.3 test cluster (Eon Mode, 5 nodes), without a syntax error in the SQL of
+  this version. Not every example could finish there: some need a second database, a Hive or Iceberg server, or objects that the
+  cluster does not have.
+- Not tested on 26.3: exports to Hive, AWS Glue and a second database. The Iceberg export with the `filesystem` catalog did not
+  work with a folder that is local to each server. A shared folder, for example on S3, was not tested.
+- Some rare options are missing: `FILLER` in external tables, and the text options of flex external tables.
 - The page was tested in Google Chrome on a Mac. It was not tested in Safari or on Windows.
 - The SQL is shown in Consolas and the rest in Calibri. If a font is not installed, the browser uses a similar one.
 

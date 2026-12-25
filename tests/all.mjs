@@ -1,5 +1,5 @@
 /* Checks every statement: all definitions are complete, and combinations of parts give clean SQL. Also writes the examples to examples.json. */
-import { spawn } from 'node:child_process'; import fs from 'node:fs';
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import {SAME} from './same.mjs';
 const url=new URL('../'+(process.argv[3]||'vertica_sql_builder_26_3.html'),import.meta.url).href, out=process.argv[2]||'.';
 const ch=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=9398','--user-data-dir='+out+'/profile_all','--no-first-run','--window-size=1200,860','about:blank'],{stdio:'ignore'});
 process.on('exit',()=>ch.kill());const sleep=ms=>new Promise(r=>setTimeout(r,ms));let tab;
@@ -17,14 +17,14 @@ for(const page of Object.keys(PAGES)){
   if(page!==now)go(page,false);
   if(document.querySelector('#menu'))0;
   const ids=Object.keys(PARTS),D=DEF,known=new Set(ids);draw=()=>{};
-  for(const [i,p] of Object.entries(PARTS))for(const x of [p.needs,...(p.not||'').split(' ')].filter(Boolean))if(!known.has(x))add(page,i+' names unknown part '+x);
+  for(const [i,p] of Object.entries(PARTS))for(const x of [...(p.needs||'').split(' '),...(p.not||'').split(' ')].filter(Boolean))if(!known.has(x))add(page,i+' names unknown part '+x);
   for(const k of Object.keys(PERF))if(k&&!known.has(k))add(page,'tip for unknown part '+k);
   for(const n of D.notes||[])if(n[0]&&!known.has(n[0].replace('^','')))add(page,'message for unknown part '+n[0]);
   if(D.rows){const txt=D.rows.map(r=>r[1]).join(' ');
     for(const r of D.rows){if(r[0]&&!known.has(r[0]))add(page,'line for unknown part '+r[0]);for(const m of r[1].matchAll(/\\[(\\^?)(\\w+)\\|/g))if(!known.has(m[2]))add(page,'piece for unknown part '+m[2]);}
-    const used=new Set([...txt.matchAll(/[‹«](\\w+)[›»]/g)].map(m=>m[1])),def=new Set([...Object.keys(D.example),...Object.keys(D.pick)]);
-    for(const k of used)if(!def.has(k)||!D.label[k])add(page,'box without value '+k);for(const k of def)if(!used.has(k)&&!Object.values(D.example).some(f=>f.toString().includes('{'+k)))add(page,'value not used '+k);
-    for(const k of D.digits)if(!/^\\d+$/.test(D.example[k]?.()??''))add(page,'not a number '+k);
+    const used=new Set([...txt.matchAll(/[‹«⟪]['~]?(\\w+)[›»⟫]/g)].map(m=>m[1])),def=new Set([...Object.keys(D.example),...Object.keys(D.pick)]);
+    for(const k of used)if(!def.has(k)||!D.label[k])add(page,'box without value '+k);for(const k of def)if(!used.has(k)&&!(k.replace(/_k$/,'') in (D.slots||{}))&&!Object.values(D.rep||{}).some(r=>(r.keys||[]).includes(k)||r.inner===k)&&!Object.values(D.example).some(f=>f.toString().includes('{'+k)))add(page,'value not used '+k);
+    for(const k of D.digits)if(!/^\\d+$/.test((D.example[k]?.()??D.ex?.[k]?.(1))??''))add(page,'not a number '+k);
     for(const p of Object.values(D.perf))for(const t of p)if(!t||t[0]==='~')add(page,'empty tip');
     for(const p of Object.values(D.perf)){const l=p[p.length-1];if(/^[a-z ]+$/.test(l)&&l.split(' ').some(x=>!PICS[x]))add(page,'unknown picture '+l);if(p.slice(0,-1).some(x=>/^[a-z ]+$/.test(x)))add(page,'picture is not last')}}
   const check=()=>{const t=sqlText();
@@ -36,19 +36,20 @@ for(const page of Object.keys(PAGES)){
     if(/;;|,\\s*[;)]|\\(\\s*,/.test(plain))add(page,'comma or semicolon: '+t);
     for(const g of [...(D.one||[])])if(g.filter(on).length!==1)add(page,'not exactly one of '+g);for(const g of D.some||[])if(!g.some(on))add(page,'none of '+g);
     return t};
-  S=fresh();past=[];ex[page]=[[S.on.join(' '),check()]];const seen=new Set([ex[page][0][1]]);
-  for(const i of ids){S=fresh();const was=sqlText();const chosen=on(i);toggle(i);const t=check();if(t===was&&!chosen)add(page,'part changes nothing: '+i);if(!seen.has(t)){seen.add(t);ex[page].push([S.on.join(' '),t])}}
+  set(fresh());past=[];ex[page]=[[S.on.join(' '),check()]];const seen=new Set([ex[page][0][1]]);
+  for(const i of ids){set(fresh());const was=sqlText();const chosen=on(i);toggle(i);const t=check();if(t===was&&!chosen)add(page,'part changes nothing: '+i);if(!seen.has(t)){seen.add(t);ex[page].push([S.on.join(' '),t])}}
   const uses=k=>shown().some(l=>l[1].includes('\u00ab'+k+'\u00bb'));
-  for(const k of Object.keys(D.pick)){S=fresh();for(const i of [null,...ids]){if(i){S=fresh();if(!on(i))toggle(i)}if(uses(k))break}
+  for(const k of Object.keys(D.pick)){set(fresh());for(const i of [null,...ids]){if(i){set(fresh());if(!on(i))toggle(i)}if(uses(k))break}
     if(!uses(k)){for(const i of ids)if(!uses(k)&&!on(i))toggle(i)}
+    if(!uses(k))find:for(const i of ids)for(const a of Object.keys(D.pick))for(const v of D.pick[a]){if(a===k)continue;set(fresh());if(!on(i))toggle(i);if(!uses(a))break;S.v[a]=v;if(uses(k))break find}      // a list that comes with a choice in another list
     if(!uses(k)){add(page,'list never shown: '+k);continue}
-    const base=JSON.stringify(S);for(const v of D.pick[k].slice(1)){S=JSON.parse(base);S.v[k]=v;const t=check();if(!seen.has(t)){seen.add(t);ex[page].push([k+'='+v,t])}}}
-  const n=ids.length,many=Math.min(1<<Math.min(n,20),600);for(let c=0;c<many;c++){S=fresh();for(let i=0;i<n;i++)if((1<<n)<=600?(c>>i&1):Math.random()<.5)toggle(ids[i]);seen.add(check())}
-  S=fresh();past=[];draw=d;for(const i of ids)if(!on(i)&&!ids.some(x=>on(x)&&clash(x,i))&&!(D.one||[]).some(g=>g.includes(i)))toggle(i);draw();const t=sqlText();if(!seen.has(t)||ex[page].every(e=>e[1]!==t))ex[page].push(['all: '+S.on.join(' '),check()]);
-  const scr=[...document.querySelectorAll('.txt')].map(t=>[...t.childNodes].map(n=>n.value??n.textContent).join('')).join('\\n');if(scr!==sqlText())add(page,'screen is not the copied SQL');
+    const base=JSON.stringify(S);for(const v of D.pick[k].slice(1)){set(JSON.parse(base));S.v[k]=v;const t=check();if(!seen.has(t)){seen.add(t);ex[page].push([k+'='+v,t])}}}
+  const n=ids.length,many=Math.min(1<<Math.min(n,20),600);for(let c=0;c<many;c++){set(fresh());for(let i=0;i<n;i++)if((1<<n)<=600?(c>>i&1):Math.random()<.5)toggle(ids[i]);seen.add(check())}
+  set(fresh());past=[];draw=d;for(const i of ids)if(!on(i)&&!ids.some(x=>on(x)&&clash(x,i))&&!(D.one||[]).some(g=>g.includes(i)))toggle(i);draw();const t=sqlText();if(!seen.has(t)||ex[page].every(e=>e[1]!==t))ex[page].push(['all: '+S.on.join(' '),check()]);
+  if(${SAME})add(page,'screen is not the copied SQL');
   if(document.documentElement.scrollWidth>innerWidth)add(page,'too wide');
   const last=[...document.querySelectorAll('#tree .card')].pop();if(ids.length&&!last)add(page,'no parts in the tree');
-  S=fresh();past=[];draw();
+  set(fresh());past=[];draw();
 }
 return [res,ex,Object.keys(PAGES).length,ALL.length,ALL.filter(n=>!PAGES[n])]})()`);
 fs.writeFileSync(out+'/examples.json',JSON.stringify(r[1],null,1));

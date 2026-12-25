@@ -1,0 +1,2 @@
+// expression for the page: '' when the screen shows the same SQL that "Copy SQL" gives, else both texts. Spaces, and the quotes of a SELECT inside quotes, are not compared.
+export const SAME=`(()=>{const f=n=>n.nodeType===3?n.data:n.matches('.sg,.cap2,.pm,.add')?'':n.dataset.k?(HIDE.includes(n.value)?'':n.value.replace(/ \\(SELECT …\\)$/,'')):[...n.childNodes].map(f).join(''),z=s=>s.replace(/[\\s']+/g,''),a=z([...document.querySelectorAll('#sql .txt')].filter(x=>!x.parentElement.closest('.txt')).map(f).join('')),b=z(sqlText());return a===b?'':a+' ### '+b})()`;

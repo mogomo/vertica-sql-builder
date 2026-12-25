@@ -47,8 +47,10 @@ The full story is in [BLOG.md](BLOG.md).
 - **A SELECT inside a statement.** Put a `SELECT` after `FROM`, `JOIN`, `IN` or `EXISTS`, or inside `CREATE VIEW`, `INSERT`,
   `EXPORT` and others. Click a `SELECT`, and the menu shows its parts.
 - **Short explanations.** Each part has one, in simple English. They are closed until you open them.
-- **Performance tips.** Many statements have tips for the parts you chose. Some tips open one of 13 pictures, for example
-  "Few or many different values".
+- **Examples.** The **Examples** tab has 604 short examples, at least one for each name. Each one has a **Copy** button, and
+  the small sample tables that they use are on the same tab.
+- **Performance tips.** Every one of the 346 names has at least one tip: what it does to speed, memory, disk space or the
+  catalog. More tips come with the parts you choose. Some open one of 13 pictures, for example "Few or many different values".
 - **Search.** Type parts of a name: `cre tab` finds `CREATE TABLE`, and `dbd` finds Database Designer.
 
 ## Use cases
@@ -90,6 +92,10 @@ its block.
 - About 13,000 generated examples ran on a Vertica 26.3 test cluster (Eon Mode, 5 nodes), without a syntax error in the SQL of
   this version. Not every example could finish there: some need a second database, a Hive or Iceberg server, or objects that the
   cluster does not have.
+- The **Examples** tab has 604 examples. 594 of them ran on the same Vertica 26.3 cluster, and 579 ran without an error. The
+  other 15 need something that this cluster does not have: Enterprise Mode, a Hive or Kafka server, a second database, or
+  subclusters with the names of the example. Two of them are Iceberg exports to a local folder (see below). 10 examples were
+  not run there, because they change the whole database. The page marks what an example needs.
 - Not tested on 26.3: exports to Hive, AWS Glue and a second database. The Iceberg export with the `filesystem` catalog did not
   work with a folder that is local to each server. A shared folder, for example on S3, was not tested.
 - Some rare options are missing: `FILLER` in external tables, and the text options of flex external tables.

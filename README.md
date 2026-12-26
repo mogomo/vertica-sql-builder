@@ -11,6 +11,14 @@ Author: **Moshe Goldberg** · License: [MIT](LICENSE) · Article: [BLOG.md](BLOG
 **This is a draft demo, not an official document.** Check the
 [official Vertica 26.3 docs](https://docs.rocketsoftware.com/r/vertica_26.3/en-us/index.html) before you use the SQL.
 
+## Watch the video
+
+[![The title page of the video: The Missing Piece, and a city at night where drone 17 has no signal](docs/screenshots/video.jpg)](https://youtu.be/bJHhfZ930H4)
+
+**[One Drone Is Missing. Can SQL Find It First?](https://youtu.be/bJHhfZ930H4)** (YouTube, 4 minutes). A drone disappears at
+night, and its last position is hidden in a file with billions of rows. The video builds the `COPY` statement with the SQL
+Builder, piece by piece, and finds the drone with one question in SQL. The city, the drones and the data are invented.
+
 ---
 
 ## Contents
